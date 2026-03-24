@@ -4,10 +4,8 @@ import numpy as np
 import joblib
 import os
 
-# --- MUST BE THE VERY FIRST STREAMLIT COMMAND ---
 st.set_page_config(page_title="AgriAI: Smart Farming", layout="wide")
 
-# --- 1. LOAD THE TRAINED AI MODEL ---
 @st.cache_resource
 def load_model():
     model_path = 'models/agronomy_model.pkl'
@@ -19,24 +17,26 @@ def load_model():
 
 model = load_model()
 
-# --- 2. MOCK MARKET DATA ---
-market_projections = {
-    'Rice': {'current': 3200, 'predicted': 3450, 'trend': '+7.8%', 'status': 'good'},
-    'Chickpea': {'current': 5500, 'predicted': 5300, 'trend': '-3.6%', 'status': 'bad'},
-    'Sugarcane': {'current': 350, 'predicted': 390, 'trend': '+11.4%', 'status': 'good'},
-    'Mustard': {'current': 5100, 'predicted': 5800, 'trend': '+13.7%', 'status': 'good'}
-}
+def get_real_market_price(crop_name):
+    try:
+        df = pd.read_csv("live_market_prices.csv")
+        match = df[df['commodity'].str.contains(crop_name, case=False, na=False)]
+        if not match.empty:
+            price = match['modal_price'].iloc[0]
+            return f"₹{price}"
+        else:
+            return "No data today"
+    except FileNotFoundError:
+        return "Please run fetch_market_data.py first!"
 
-# --- 3. FRONTEND DASHBOARD ---
 st.title("🌱 AgriAI: Crop & Market Recommender")
 st.markdown("Bridge the gap between soil health and market wealth.")
 st.divider()
 
 if model is not None:
-    # Sidebar inputs
     with st.sidebar:
         st.header("Farm Parameters")
-        district = st.selectbox("Select District", ["Mathura", "Agra", "Aligarh", "Hathras", "Other"])
+        district = st.selectbox("Select District", ["Adilabad", "Agra", "Alappuzha", "Aligarh", "Amethi", "Amreli", "Amroha", "Amritsar", "Anand", "Badaun", "Bahraich", "Balasore", "Ballia", "Balrampur", "Banaskanth", "Bankura", "Bargarh", "Bareilly", "Beawar", "Bhadrak", "Bharuch", "Bijnor", "Boudh", "Bulandshahar", "Chamba", "Chittor", "Chittorgarh", "Dahod", "Dehradoon", "Dhalai", "Dhenkanal", "East Godavari", "Ernakulam", "Etah", "Etawah", "Fatehabad", "Fazilka", "Firozabad", "Gajapati", "Gandhinagar", "Ganganagar", "Ganjam", "Gomati", "Gurdaspur", "Gurgaon", "Hamirpur", "Hanumangarh", "Hardoi", "Haridwar", "Hathras", "Hissar", "Hooghly", "Hoshiarpur", "Hyderabad", "Idukki", "Jagatsinghpur", "Jaipur", "Jaipur Rural", "Jalaun (Orai)", "Jalandhar", "Jalpaiguri", "Jhargram", "Jodhpur", "Jodhpur Rural", "Junagarh", "Kaithal", "Kangra", "Kannur", "Karimnagar", "Kathua", "Kaushambi", "Kendrapara", "Khammam", "Khiri (Lakhimpur)", "Khowai", "Kohima", "Kota", "Kottayam", "Kozhikode(Calicut)", "Kullu", "Kurnool", "Kurukshetra", "Lalitpur", "Ludhiana", "Maharajganj", "Mahbubnagar", "Mahendragarh-Narnaul", "Mahoba", "Mainpuri", "Malappuram", "Malda", "Mau(Maunathbhanjan)", "Mayurbhanja", "Medinipur(W)", "Mewat", "Moga", "Morena", "Murshidabad", "Muzaffarnagar", "Nalgonda", "Nanital", "Navsari", "Nawanshahr", "Nayagarh", "Nellore", "North Tripura", "Palakad", "Panchkula", "Panipat", "Pathanamthitta", "Pathankot", "Patiala", "Pillibhit", "Prayagraj", "Puruliya", "Rajouri", "Rajkot", "Rajsamand", "Rampur", "Ranga Reddy", "Rayagada", "Rewari", "Rohtak", "Ropar (Rupnagar)", "Sabarkantha", "Sambhal", "Sanchore", "Sangrur", "Sant Kabir Nagar", "Shamli", "Sitapur", "Solan", "Sonipat", "South District", "Sounth 24 Parganas", "Sundergarh", "Surat", "Surendranagar", "Tarntaran", "Thirssur", "Thiruvananthapuram", "UdhamSinghNagar", "Uttar Dinajpur", "Vadodara(Baroda)", "Warangal", "Yamuna Nagar"])
         st.subheader("Soil Nutrients (kg/ha)")
         N = st.slider("Nitrogen (N)", 0, 140, 85)
         P = st.slider("Phosphorus (P)", 0, 140, 50)
@@ -50,37 +50,26 @@ if model is not None:
         
         analyze_button = st.button("Analyze Data", type="primary", use_container_width=True)
 
-    # Main area logic
     if analyze_button:
-        # Prepare data for prediction
         input_data = pd.DataFrame([[N, P, K, temp, humidity, ph, rainfall]], 
                                    columns=['N', 'P', 'K', 'temperature', 'humidity', 'ph', 'rainfall'])
         
-        # Get AI predictions
         probabilities = model.predict_proba(input_data)[0]
-        top_indices = np.argsort(probabilities)[::-1][:2] # Top 2 crops
+        top_indices = np.argsort(probabilities)[::-1][:2] 
         classes = model.classes_
         
         st.subheader(f"Optimal Strategy for {district} Region")
         
-        # Display Results
         col1, col2 = st.columns(2)
         
         for i, col in enumerate([col1, col2]):
             crop_name = classes[top_indices[i]]
             match_score = probabilities[top_indices[i]] * 100
-            market_data = market_projections.get(crop_name, {'predicted': 'N/A', 'trend': 'N/A', 'status': 'neutral'})
+            real_price = get_real_market_price(crop_name)
             
             with col:
-                st.info(f"### Option {i+1}: {crop_name}")
+                st.info(f"### Option {i+1}: {crop_name.capitalize()}")
                 st.write(f"**Biological Match:** {match_score:.1f}%")
-                st.metric(label="Expected Harvest Price (per Qtl)", 
-                          value=f"₹{market_data['predicted']}", 
-                          delta=market_data['trend'])
-                
-                if market_data['status'] == 'good':
-                    st.success("High market demand projected. Excellent choice.")
-                elif market_data['status'] == 'bad':
-                    st.warning("Prices projected to drop. Proceed with caution.")
+                st.metric(label="Today's Live Market Price (per Qtl)", value=real_price)
     else:
         st.write("👈 Adjust your soil and weather parameters in the sidebar and click **Analyze Data**.")
